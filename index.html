@@ -1,4 +1,4 @@
- <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
@@ -58,7 +58,6 @@
   </div>
 
   <script>
-    // 로컬 스토리지 기반 게스트 계정 및 데이터 유지 (Firebase 연동 전 즉시 테스트용)
     let uid = localStorage.getItem('rtd_uid');
     if (!uid) {
       uid = 'guest_' + Math.random().toString(36).substring(2, 8);
