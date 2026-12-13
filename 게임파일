@@ -1,0 +1,167 @@
+ HTML
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>주사위를 굴려라 (Roll The Dice)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Malgun Gothic', sans-serif; }
+    body { background: #111A26; color: #fff; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+    #app { width: 100%; max-width: 480px; height: 854px; max-height: 100vh; background: #1B2838; display: flex; flex-direction: column; justify-content: space-between; padding: 24px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+    .header { display: flex; justify-content: space-between; align-items: center; background: #263547; padding: 12px 16px; border-radius: 8px; font-size: 14px; }
+    .badge { color: #2FA8EF; font-weight: bold; }
+    .main { text-align: center; flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 20px; }
+    h1 { font-size: 28px; color: #2FA8EF; }
+    .dice-box { width: 130px; height: 130px; background: #fff; color: #111A26; border-radius: 20px; display: flex; justify-content: center; align-items: center; font-size: 64px; font-weight: bold; box-shadow: 0 8px 20px rgba(0,0,0,0.4); transition: transform 0.2s; }
+    .dice-box.golden { background: linear-gradient(135deg, #FFD700, #FFA500); color: #111; }
+    .status { font-size: 16px; color: #B0C4DE; min-height: 44px; line-height: 1.4; }
+    .stats { display: flex; gap: 12px; width: 100%; }
+    .stat-card { flex: 1; background: #263547; padding: 12px; border-radius: 8px; text-align: center; }
+    .stat-card span { display: block; font-size: 12px; color: #B0C4DE; margin-bottom: 4px; }
+    .stat-card strong { font-size: 18px; color: #fff; }
+    .controls { display: flex; flex-direction: column; gap: 10px; }
+    button { width: 100%; padding: 14px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; transition: opacity 0.2s; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary { background: #2FA8EF; color: #fff; }
+    .btn-shop { background: #F59E0B; color: #111; }
+    .btn-ad { background: #10B981; color: #fff; }
+    .btn-reset { background: #475569; color: #fff; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="header">
+      <div>ID: <span id="uid-text" class="badge">Guest</span></div>
+      <div>최고점수: <strong id="best-text">0</strong></div>
+      <div>코인: <strong id="coin-text">0</strong></div>
+    </div>
+
+    <div class="main">
+      <h1>주사위를 굴려라</h1>
+      <div id="dice-display" class="dice-box">?</div>
+      <div id="status-text" class="status">Space 키 또는 아래 버튼을 눌러 주사위를 굴리세요!</div>
+
+      <div class="stats">
+        <div class="stat-card"><span>남은 기회</span><strong id="rolls-text">5</strong></div>
+        <div class="stat-card"><span>현재 점수</span><strong id="score-text">0</strong></div>
+        <div class="stat-card"><span>획득 코인</span><strong id="run-coin-text">0</strong></div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="roll-btn" class="btn-primary" onclick="rollDice()">주사위 굴리기 (Space)</button>
+      <button id="shop-btn" class="btn-shop" onclick="buyGoldenDice()">황금 주사위 구매 (100 코인 / +20점 보너스)</button>
+      <button id="ad-btn" class="btn-ad hidden" onclick="watchAd()">광고 보고 이번 판 보상 2배 받기</button>
+      <button id="restart-btn" class="btn-reset hidden" onclick="resetGame()">다시 하기</button>
+    </div>
+  </div>
+
+  <script>
+    // 로컬 스토리지 기반 게스트 계정 및 데이터 유지 (Firebase 연동 전 즉시 테스트용)
+    let uid = localStorage.getItem('rtd_uid');
+    if (!uid) {
+      uid = 'guest_' + Math.random().toString(36).substring(2, 8);
+      localStorage.setItem('rtd_uid', uid);
+    }
+
+    let saveData = JSON.parse(localStorage.getItem('rtd_save')) || {
+      bestScore: 0,
+      coins: 0,
+      hasGoldenDice: false
+    };
+
+    let rolls = 5, score = 0, runCoins = 0, isGameOver = false, adUsed = false;
+
+    function syncUI() {
+      document.getElementById('uid-text').textContent = uid;
+      document.getElementById('best-text').textContent = saveData.bestScore;
+      document.getElementById('coin-text').textContent = saveData.coins;
+      document.getElementById('rolls-text').textContent = rolls;
+      document.getElementById('score-text').textContent = score;
+      document.getElementById('run-coin-text').textContent = runCoins;
+
+      const diceBox = document.getElementById('dice-display');
+      const shopBtn = document.getElementById('shop-btn');
+      if (saveData.hasGoldenDice) {
+        diceBox.classList.add('golden');
+        shopBtn.textContent = '황금 주사위 보유 중 (매 굴림 +20점)';
+        shopBtn.disabled = true;
+      } else {
+        shopBtn.disabled = saveData.coins < 100;
+      }
+    }
+
+    function save() {
+      localStorage.setItem('rtd_save', JSON.stringify(saveData));
+      syncUI();
+    }
+
+    function rollDice() {
+      if (isGameOver || rolls <= 0) return;
+      rolls--;
+      const dice = Math.floor(Math.random() * 6) + 1;
+      const bonus = saveData.hasGoldenDice ? 20 : 0;
+      const gainedScore = dice * 10 + bonus;
+      const gainedCoin = dice * 2;
+
+      score += gainedScore;
+      runCoins += gainedCoin;
+
+      document.getElementById('dice-display').textContent = dice;
+      document.getElementById('status-text').textContent = `주사위 눈 ${dice}! (+${gainedScore}점, +${gainedCoin}코인)`;
+
+      if (rolls === 0) {
+        isGameOver = true;
+        if (score > saveData.bestScore) saveData.bestScore = score;
+        saveData.coins += runCoins;
+        document.getElementById('roll-btn').disabled = true;
+        document.getElementById('ad-btn').classList.remove('hidden');
+        document.getElementById('restart-btn').classList.remove('hidden');
+        document.getElementById('status-text').textContent = `게임 종료! 최종 ${score}점 / ${runCoins}코인 저장 완료`;
+        save();
+      } else {
+        syncUI();
+      }
+    }
+
+    function buyGoldenDice() {
+      if (saveData.hasGoldenDice || saveData.coins < 100) return;
+      saveData.coins -= 100;
+      saveData.hasGoldenDice = true;
+      document.getElementById('status-text').textContent = '황금 주사위 구매 완료! 이제 매 굴림마다 +20점이 추가됩니다.';
+      save();
+    }
+
+    function watchAd() {
+      if (adUsed) return;
+      alert('[더미 보상형 광고] 3초 시청 완료! 점수와 코인이 2배가 됩니다.');
+      adUsed = true;
+      saveData.coins += runCoins;
+      score *= 2;
+      runCoins *= 2;
+      if (score > saveData.bestScore) saveData.bestScore = score;
+      document.getElementById('ad-btn').classList.add('hidden');
+      document.getElementById('status-text').textContent = `보상 2배 적용! 최종 ${score}점 / ${runCoins}코인`;
+      save();
+    }
+
+    function resetGame() {
+      rolls = 5; score = 0; runCoins = 0; isGameOver = false; adUsed = false;
+      document.getElementById('dice-display').textContent = '?';
+      document.getElementById('roll-btn').disabled = false;
+      document.getElementById('ad-btn').classList.add('hidden');
+      document.getElementById('restart-btn').classList.add('hidden');
+      document.getElementById('status-text').textContent = '주사위를 굴려주세요!';
+      syncUI();
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') { e.preventDefault(); rollDice(); }
+    });
+
+    syncUI();
+  </script>
+</body>
+</html>
